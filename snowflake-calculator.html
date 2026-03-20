@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snowflake ID Generator · Throughput Calculator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0c10;
+    --panel: #0f1219;
+    --border: #1e2535;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --accent3: #a8ff3e;
+    --low: #4ade80;
+    --med: #facc15;
+    --high: #f87171;
+    --text: #e2e8f0;
+    --muted: #4a5568;
+    --mono: 'Space Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    position: relative;
+    z-index: 1;
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 48px 24px 80px;
+  }
+
+  /* Header */
+  .header {
+    margin-bottom: 48px;
+  }
+
+  .tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    color: var(--accent);
+    text-transform: uppercase;
+    border: 1px solid rgba(0,229,255,0.3);
+    display: inline-block;
+    padding: 4px 12px;
+    margin-bottom: 20px;
+  }
+
+  h1 {
+    font-size: clamp(28px, 5vw, 48px);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 12px;
+  }
+
+  h1 span { color: var(--accent); }
+
+  .subtitle {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  .subtitle code {
+    background: rgba(0,229,255,0.08);
+    color: var(--accent);
+    padding: 1px 6px;
+    border-radius: 3px;
+  }
+
+  /* Epoch bar */
+  .epoch-bar {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    margin-bottom: 32px;
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    flex-wrap: wrap;
+  }
+
+  .epoch-formula {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    flex: 1;
+  }
+
+  .epoch-formula strong { color: var(--accent2); }
+
+  .epoch-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--accent3);
+    border: 1px solid rgba(168,255,62,0.3);
+    padding: 4px 12px;
+    white-space: nowrap;
+  }
+
+  /* Tier selector */
+  .tier-section {
+    margin-bottom: 32px;
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 16px;
+  }
+
+  .tiers {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+
+  .tier-card {
+    background: var(--panel);
+    border: 2px solid var(--border);
+    padding: 20px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .tier-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .tier-card.low::before { background: rgba(74,222,128,0.05); }
+  .tier-card.med::before { background: rgba(250,204,21,0.05); }
+  .tier-card.high::before { background: rgba(248,113,113,0.05); }
+
+  .tier-card.active { border-color: var(--tier-color); }
+  .tier-card.active::before { opacity: 1; }
+
+  .tier-card.low { --tier-color: var(--low); }
+  .tier-card.med { --tier-color: var(--med); }
+  .tier-card.high { --tier-color: var(--high); }
+
+  .tier-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--tier-color);
+    margin-bottom: 12px;
+    box-shadow: 0 0 12px var(--tier-color);
+  }
+
+  .tier-name {
+    font-weight: 600;
+    font-size: 15px;
+    margin-bottom: 4px;
+    color: var(--text);
+  }
+
+  .tier-rate {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--tier-color);
+    margin-bottom: 8px;
+  }
+
+  .tier-desc {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+
+  /* Custom rate */
+  .custom-section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    margin-bottom: 32px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .custom-label {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  .slider-wrap {
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    flex: 1;
+    height: 3px;
+    background: var(--border);
+    outline: none;
+    cursor: pointer;
+  }
+
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 12px var(--accent);
+    cursor: pointer;
+  }
+
+  .slider-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    min-width: 110px;
+    text-align: right;
+  }
+
+  /* Results grid */
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+    margin-bottom: 32px;
+  }
+
+  .result-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 24px;
+    position: relative;
+  }
+
+  .result-card.wide {
+    grid-column: span 2;
+  }
+
+  .result-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+
+  .result-value {
+    font-family: var(--mono);
+    font-size: clamp(22px, 4vw, 36px);
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+
+  .result-value .unit {
+    font-size: 0.5em;
+    color: var(--muted);
+    margin-left: 4px;
+  }
+
+  .result-sub {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  .result-accent { color: var(--accent); }
+  .result-accent2 { color: var(--accent2); }
+  .result-accent3 { color: var(--accent3); }
+
+  /* Epoch exhaustion */
+  .epoch-section {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 24px;
+    margin-bottom: 32px;
+  }
+
+  .epoch-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 20px;
+  }
+
+  .epoch-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .epoch-row:last-child { border-bottom: none; }
+
+  .epoch-row-label {
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .epoch-row-val {
+    font-family: var(--mono);
+    font-size: 14px;
+  }
+
+  /* Progress bar for epoch usage */
+  .progress-wrap {
+    margin-top: 20px;
+  }
+
+  .progress-label {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .progress-bar {
+    height: 6px;
+    background: var(--border);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    transition: width 0.4s ease;
+    position: relative;
+  }
+
+  .progress-fill::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -2px;
+    width: 2px;
+    height: 10px;
+    background: white;
+    box-shadow: 0 0 8px white;
+  }
+
+  /* Time breakdown */
+  .breakdown {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .breakdown-cell {
+    background: rgba(0,229,255,0.04);
+    border: 1px solid var(--border);
+    padding: 12px;
+    text-align: center;
+  }
+
+  .breakdown-val {
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .breakdown-label {
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  /* Animated counter effect */
+  @keyframes pulse-glow {
+    0%, 100% { box-shadow: 0 0 0 rgba(0,229,255,0); }
+    50% { box-shadow: 0 0 20px rgba(0,229,255,0.15); }
+  }
+
+  .result-card { animation: pulse-glow 3s infinite; }
+
+  /* Footer note */
+  .footnote {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--muted);
+    border-top: 1px solid var(--border);
+    padding-top: 20px;
+    line-height: 1.8;
+  }
+
+  .footnote span { color: var(--accent2); }
+
+  @media (max-width: 560px) {
+    .tiers { grid-template-columns: 1fr; }
+    .results-grid { grid-template-columns: 1fr; }
+    .result-card.wide { grid-column: span 1; }
+    .breakdown { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <div class="header">
+    <div class="tag">Distributed Systems · ID Generator</div>
+    <h1>Snowflake ID<br><span>Throughput Calculator</span></h1>
+    <p class="subtitle">
+      Based on <code>2^41 - 1 = 2,199,023,255,551 ms</code> timestamp epoch (~69 years).<br>
+      Each generated ID = <code>8 bytes</code> (64-bit integer). Estimate data volume & epoch exhaustion.
+    </p>
+  </div>
+
+  <div class="epoch-bar">
+    <div class="epoch-formula">
+      <strong>2,199,023,255,551 ms</strong> ÷ 1000 ÷ 60 ÷ 60 ÷ 24 ÷ 365 ≈ <strong>69.73 years</strong> of timestamp bits
+    </div>
+    <div class="epoch-badge">EPOCH: 2^41 − 1 ms</div>
+  </div>
+
+  <div class="tier-section">
+    <div class="section-label">01 · Select load profile</div>
+    <div class="tiers">
+      <div class="tier-card low active" onclick="selectTier('low')">
+        <div class="tier-dot"></div>
+        <div class="tier-name">Low Frequency</div>
+        <div class="tier-rate">1,000 IDs/sec</div>
+        <div class="tier-desc">Internal tools, admin dashboards, low-traffic APIs, B2B back-office flows</div>
+      </div>
+      <div class="tier-card med" onclick="selectTier('med')">
+        <div class="tier-dot"></div>
+        <div class="tier-name">Medium Frequency</div>
+        <div class="tier-rate">100,000 IDs/sec</div>
+        <div class="tier-desc">SaaS platforms, multi-tenant apps, e-commerce, moderate concurrent users</div>
+      </div>
+      <div class="tier-card high" onclick="selectTier('high')">
+        <div class="tier-dot"></div>
+        <div class="tier-name">High Frequency</div>
+        <div class="tier-rate">1,000,000 IDs/sec</div>
+        <div class="tier-desc">Fintech, ad-tech, real-time event streams, large-scale distributed systems</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="custom-section">
+    <div class="custom-label">CUSTOM RATE</div>
+    <div class="slider-wrap">
+      <input type="range" id="slider" min="100" max="10000000" step="100" value="1000" oninput="onSlider(this.value)">
+      <div class="slider-val" id="sliderLabel">1,000 IDs/s</div>
+    </div>
+  </div>
+
+  <div class="section-label">02 · Data volume per timeframe</div>
+  <div class="results-grid">
+    <div class="result-card">
+      <div class="result-label">Per Second</div>
+      <div class="result-value result-accent" id="perSec">8.00<span class="unit">KB</span></div>
+      <div class="result-sub" id="perSecIds">1,000 IDs</div>
+    </div>
+    <div class="result-card">
+      <div class="result-label">Per Minute</div>
+      <div class="result-value" id="perMin">480.00<span class="unit">KB</span></div>
+      <div class="result-sub" id="perMinIds">60,000 IDs</div>
+    </div>
+    <div class="result-card">
+      <div class="result-label">Per Hour</div>
+      <div class="result-value result-accent2" id="perHour">28.13<span class="unit">MB</span></div>
+      <div class="result-sub" id="perHourIds">3,600,000 IDs</div>
+    </div>
+    <div class="result-card">
+      <div class="result-label">Per Day</div>
+      <div class="result-value result-accent3" id="perDay">675.00<span class="unit">MB</span></div>
+      <div class="result-sub" id="perDayIds">86,400,000 IDs</div>
+    </div>
+    <div class="result-card wide">
+      <div class="result-label">Per Year</div>
+      <div class="result-value" id="perYear">246.37<span class="unit">GB</span></div>
+      <div class="result-sub" id="perYearIds">31,536,000,000 IDs · based on 365 continuous days at selected rate</div>
+    </div>
+  </div>
+
+  <div class="epoch-section">
+    <div class="epoch-title">03 · Epoch exhaustion analysis</div>
+
+    <div class="epoch-row">
+      <div class="epoch-row-label">Total IDs available (2^41 ms × rate/ms)</div>
+      <div class="epoch-row-val result-accent" id="totalIds">—</div>
+    </div>
+    <div class="epoch-row">
+      <div class="epoch-row-label">Total data volume at epoch end</div>
+      <div class="epoch-row-val result-accent2" id="totalData">—</div>
+    </div>
+    <div class="epoch-row">
+      <div class="epoch-row-label">IDs generated after 1 year at this rate</div>
+      <div class="epoch-row-val" id="yearIds">—</div>
+    </div>
+    <div class="epoch-row">
+      <div class="epoch-row-label">Epoch exhaustion (timestamp bits)</div>
+      <div class="epoch-row-val result-accent3">~69.73 years (fixed by 2^41)</div>
+    </div>
+
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span>Year 0</span>
+        <span id="progressPct">Year 1 = 1.43% elapsed</span>
+        <span>Year 69.73</span>
+      </div>
+      <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width: 1.43%"></div>
+      </div>
+    </div>
+
+    <div class="breakdown" style="margin-top: 20px;">
+      <div class="breakdown-cell">
+        <div class="breakdown-val" id="bd10">—</div>
+        <div class="breakdown-label">10yr data</div>
+      </div>
+      <div class="breakdown-cell">
+        <div class="breakdown-val" id="bd25">—</div>
+        <div class="breakdown-label">25yr data</div>
+      </div>
+      <div class="breakdown-cell">
+        <div class="breakdown-val" id="bd50">—</div>
+        <div class="breakdown-label">50yr data</div>
+      </div>
+      <div class="breakdown-cell">
+        <div class="breakdown-val" id="bd69">—</div>
+        <div class="breakdown-label">69yr full epoch</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnote">
+    <span>Note:</span> Calculations assume 8 bytes/ID (raw 64-bit Snowflake integer).<br>
+    Actual storage overhead in databases (PostgreSQL BIGINT, indexes, WAL) is typically <span>3–5× higher</span>.<br>
+    The 2^41 timestamp epoch governs ID <em>uniqueness window</em>, not storage capacity — both are independent concerns.
+  </div>
+
+</div>
+
+<script>
+  const EPOCH_MS = Math.pow(2, 41) - 1; // 2,199,023,255,551
+  const BYTES_PER_ID = 8;
+  const EPOCH_YEARS = EPOCH_MS / 1000 / 60 / 60 / 24 / 365;
+
+  const TIERS = {
+    low:  1000,
+    med:  100000,
+    high: 1000000
+  };
+
+  let currentRate = 1000;
+
+  function selectTier(tier) {
+    document.querySelectorAll('.tier-card').forEach(c => c.classList.remove('active'));
+    document.querySelector('.tier-card.' + tier).classList.add('active');
+    currentRate = TIERS[tier];
+    document.getElementById('slider').value = currentRate;
+    updateSliderLabel(currentRate);
+    calculate();
+  }
+
+  function onSlider(val) {
+    currentRate = parseInt(val);
+    updateSliderLabel(currentRate);
+    // deselect tier cards
+    document.querySelectorAll('.tier-card').forEach(c => {
+      const match = Object.entries(TIERS).find(([k, v]) => v === currentRate);
+      if (match && c.classList.contains(match[0])) c.classList.add('active');
+      else c.classList.remove('active');
+    });
+    calculate();
+  }
+
+  function updateSliderLabel(rate) {
+    document.getElementById('sliderLabel').textContent = fmtNum(rate) + ' IDs/s';
+  }
+
+  function fmtNum(n) {
+    return n.toLocaleString('en-US');
+  }
+
+  function fmtBytes(bytes) {
+    if (bytes < 1024) return bytes.toFixed(2) + ' B';
+    if (bytes < 1024**2) return (bytes/1024).toFixed(2) + ' KB';
+    if (bytes < 1024**3) return (bytes/1024**2).toFixed(2) + ' MB';
+    if (bytes < 1024**4) return (bytes/1024**3).toFixed(2) + ' GB';
+    return (bytes/1024**4).toFixed(2) + ' TB';
+  }
+
+  function fmtBytesShort(bytes) {
+    if (bytes < 1024**2) return (bytes/1024).toFixed(1) + 'KB';
+    if (bytes < 1024**3) return (bytes/1024**2).toFixed(1) + 'MB';
+    if (bytes < 1024**4) return (bytes/1024**3).toFixed(1) + 'GB';
+    return (bytes/1024**4).toFixed(1) + 'TB';
+  }
+
+  function fmtLargeNum(n) {
+    if (n >= 1e12) return (n/1e12).toFixed(2) + ' trillion';
+    if (n >= 1e9)  return (n/1e9).toFixed(2) + ' billion';
+    if (n >= 1e6)  return (n/1e6).toFixed(2) + ' million';
+    return fmtNum(n);
+  }
+
+  function setVal(id, html) {
+    document.getElementById(id).innerHTML = html;
+  }
+
+  function calculate() {
+    const r = currentRate;
+
+    // Per second
+    const bSec = r * BYTES_PER_ID;
+    const bMin = bSec * 60;
+    const bHour = bSec * 3600;
+    const bDay = bSec * 86400;
+    const bYear = bSec * 86400 * 365;
+
+    function renderVal(id, bytes, idCount, accent) {
+      const formatted = fmtBytes(bytes).split(' ');
+      const val = formatted[0];
+      const unit = formatted[1];
+      document.getElementById(id).innerHTML = `${val}<span class="unit">${unit}</span>`;
+      const subEl = document.getElementById(id.replace('per', 'per') + 'Ids');
+      if(subEl) subEl.textContent = fmtNum(idCount) + ' IDs';
+    }
+
+    // Build the display values
+    const vSec = fmtBytes(bSec).split(' ');
+    const vMin = fmtBytes(bMin).split(' ');
+    const vHour = fmtBytes(bHour).split(' ');
+    const vDay = fmtBytes(bDay).split(' ');
+    const vYear = fmtBytes(bYear).split(' ');
+
+    document.getElementById('perSec').innerHTML = `${vSec[0]}<span class="unit">${vSec[1]}</span>`;
+    document.getElementById('perSecIds').textContent = fmtNum(r) + ' IDs';
+    document.getElementById('perMin').innerHTML = `${vMin[0]}<span class="unit">${vMin[1]}</span>`;
+    document.getElementById('perMinIds').textContent = fmtNum(r*60) + ' IDs';
+    document.getElementById('perHour').innerHTML = `${vHour[0]}<span class="unit">${vHour[1]}</span>`;
+    document.getElementById('perHourIds').textContent = fmtNum(r*3600) + ' IDs';
+    document.getElementById('perDay').innerHTML = `${vDay[0]}<span class="unit">${vDay[1]}</span>`;
+    document.getElementById('perDayIds').textContent = fmtNum(r*86400) + ' IDs';
+    document.getElementById('perYear').innerHTML = `${vYear[0]}<span class="unit">${vYear[1]}</span>`;
+    document.getElementById('perYearIds').textContent = fmtLargeNum(r*86400*365) + ' IDs · based on 365 continuous days at selected rate';
+
+    // Epoch analysis
+    // Total IDs = epoch_ms * (rate / 1000) because rate is per second = per 1000ms
+    const totalIds = EPOCH_MS * (r / 1000);
+    const totalBytes = totalIds * BYTES_PER_ID;
+    const yearIds = r * 86400 * 365;
+
+    document.getElementById('totalIds').textContent = fmtLargeNum(totalIds) + ' IDs';
+    document.getElementById('totalData').textContent = fmtBytes(totalBytes);
+    document.getElementById('yearIds').textContent = fmtLargeNum(yearIds) + ' IDs';
+
+    // Progress: 1 year / 69.73 years
+    const pct = (1 / EPOCH_YEARS * 100).toFixed(2);
+    document.getElementById('progressPct').textContent = `Year 1 = ${pct}% elapsed`;
+    document.getElementById('progressFill').style.width = pct + '%';
+
+    // Breakdown
+    document.getElementById('bd10').textContent = fmtBytesShort(bYear * 10);
+    document.getElementById('bd25').textContent = fmtBytesShort(bYear * 25);
+    document.getElementById('bd50').textContent = fmtBytesShort(bYear * 50);
+    document.getElementById('bd69').textContent = fmtBytesShort(bYear * EPOCH_YEARS);
+  }
+
+  // Init
+  calculate();
+</script>
+</body>
+</html>
