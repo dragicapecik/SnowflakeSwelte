@@ -1,12 +1,9 @@
-import cloudflare from '@sveltejs/adapter-cloudflare';
-import node from '@sveltejs/adapter-node';
+import adapter from '@sveltejs/adapter-cloudflare';
 
 /** @type {import('@sveltejs/kit').Config} */
-const dev = process.env.NODE_ENV === 'development';
-
 const config = {
 	kit: {
-		adapter: dev ? node() : cloudflare()
+		adapter: adapter()
 	},
 	vitePlugin: {
 		dynamicCompileOptions: ({ filename }) =>
